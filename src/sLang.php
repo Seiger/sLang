@@ -20,6 +20,7 @@ class sLang
     public $evo;
     public $siteContentFields = ['pagetitle', 'longtitle', 'description', 'introtext', 'content', 'menutitle', 'seotitle', 'seodescription'];
     protected $params;
+    protected array $configValues = [];
     protected $basePath = EVO_BASE_PATH . 'assets/modules/seigerlang/';
     protected $tblSiteContent = 'site_content';
 
@@ -730,11 +731,19 @@ class sLang
      */
     protected function getConfigValue($name): string
     {
+        if (evo()->isFrontend() && array_key_exists($name, $this->configValues)) {
+            return $this->configValues[$name];
+        }
+
         $return = '';
         $result = SystemSetting::where('setting_name', $name)->first();
 
         if ($result) {
             $return = $result->setting_value;
+        }
+
+        if (evo()->isFrontend()) {
+            $this->configValues[$name] = $return;
         }
 
         return $return;
