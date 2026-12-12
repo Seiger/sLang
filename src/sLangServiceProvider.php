@@ -14,13 +14,23 @@ class sLangServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        $inManager = defined('IN_MANAGER_MODE') && constant('IN_MANAGER_MODE');
+
+        // core/artisan defines IN_MANAGER_MODE only after providers boot, so the console
+        // check keeps the documented `vendor:publish` and `migrate` install steps working.
+        if ($inManager || $this->app->runningInConsole()) {
+            $this->loadMigrationsFrom(dirname(__DIR__) . '/database/migrations');
+
+            $this->publishes([
+                dirname(__DIR__) . '/config/sLangAlias.php' => config_path('app/aliases/sLang.php', true),
+                dirname(__DIR__) . '/images/seigerit-blue.svg' => public_path('assets/site/seigerit-blue.svg'),
+            ], 'sLang');
+        }
+
         // Only Manager
-        if (defined('IN_MANAGER_MODE') && constant('IN_MANAGER_MODE')) {
+        if ($inManager) {
             // Add custom routes for package
             include(__DIR__.'/Http/routes.php');
-
-            // Migration for create tables
-            $this->loadMigrationsFrom(dirname(__DIR__) . '/database/migrations');
 
             // Views
             $this->loadViewsFrom(dirname(__DIR__) . '/views', 'sLang');
@@ -31,12 +41,6 @@ class sLangServiceProvider extends ServiceProvider
             $this->mergeConfigFrom(dirname(__DIR__) . '/config/translates/table.php', 'slang.translates.table');
             Livewire::component('slang.module-panel', \Seiger\sLang\Livewire\ModulePanel::class);
             Livewire::component('slang.settings-panel', \Seiger\sLang\Livewire\SettingsPanel::class);
-
-            // For use config
-            $this->publishes([
-                dirname(__DIR__) . '/config/sLangAlias.php' => config_path('app/aliases/sLang.php', true),
-                dirname(__DIR__) . '/images/seigerit-blue.svg' => public_path('assets/site/seigerit-blue.svg'),
-            ], 'sLang');
         }
 
         // Check sLang

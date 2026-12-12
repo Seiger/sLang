@@ -1015,6 +1015,7 @@ require slang_path('tests/language-files.php');
 require slang_path('tests/uri-routing.php');
 require slang_path('tests/dictionary-schema.php');
 require slang_path('tests/translation-tls.php');
+require slang_path('tests/service-provider.php');
 
 $failedCount = (int) ($GLOBALS['failed'] ?? 0);
 
