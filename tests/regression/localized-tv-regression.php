@@ -78,6 +78,8 @@ function tvSeed(): array
         ['uk', 'slang_reg_color', 'chervonyi'],
         ['uk', 'slang_reg_price', '25'],
         ['en', 'slang_reg_note', ''],
+        // A blank translation over a numeric base must not break numeric comparisons (PostgreSQL cannot cast '').
+        ['en', 'slang_reg_price', ''],
         // A stale row for a TV that is not configured as multilingual must stay invisible.
         ['uk', 'slang_reg_sku', 'SKU-UK'],
     ];
@@ -119,6 +121,7 @@ function tvAssertSelect(array $fixture): void
     $en = $row('en');
     tvSame('red', $en['slang_reg_color'], 'en without a translation must fall back to the base value.');
     tvSame('', $en['slang_reg_note'], 'An empty translation must stay empty, as on the frontend.');
+    tvSame('', $en['slang_reg_price'], 'A blank translation over a numeric base must stay blank.');
 
     $de = $row('de');
     tvSame('red', $de['slang_reg_color'], 'de must fall back to the base value.');
@@ -147,6 +150,10 @@ function tvAssertWhere(array $fixture): void
     tvSame(true, $matches('uk', 'slang_reg_price', 20, '>'), 'uk must compare numbers against its translation.');
     tvSame(false, $matches('de', 'slang_reg_price', 20, '>'), 'de must compare numbers against the base value.');
     tvSame(true, $matches('en', 'slang_reg_note', ''), 'en must match its empty translation.');
+    tvSame(false, $matches('en', 'slang_reg_price', 5, '>'), 'A blank translation must not match a numeric comparison.');
+    tvSame(false, $matches('en', 'slang_reg_price', 50, '<'), 'A blank translation must match neither as zero nor as the base value.');
+    tvSame(false, $matches('en', 'slang_reg_price', 0, '<='), 'A blank translation must not compare as zero.');
+    tvSame(true, $matches('de', 'slang_reg_price', 5, '>='), 'A numeric base value must still match.');
     tvSame(false, $matches('uk', 'slang_reg_sku', 'SKU-UK'), 'A TV outside s_lang_tvs must ignore stale translations.');
     tvSame(true, $matches('uk', 'slang_reg_sku', 'SKU-1'), 'A TV outside s_lang_tvs must match the base value.');
     tvSame(false, $matches('uk', 'slang_reg_missing', ''), 'An unknown TV must not match.');

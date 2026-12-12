@@ -184,7 +184,7 @@ class sLangContent extends Eloquent\Model
      * Supported operators:
      * - Equality: =, !=, <>
      * - Pattern: like, not like (auto-wraps value with % if no wildcard is present)
-     * - Numeric: >, <, >=, <= (casts TV value to a numeric type per DB driver)
+     * - Numeric: >, <, >=, <= (casts TV value to a numeric type per DB driver; blank values never match)
      * - Arrays: value as array -> WHERE IN (operator is ignored)
      *
      * @param Builder<self> $query The Eloquent query builder instance.
@@ -218,8 +218,10 @@ class sLangContent extends Eloquent\Model
             }
 
             // Numeric comparisons (cast column to numeric across supported DB drivers).
+            // A blank value becomes NULL and never matches; PostgreSQL cannot cast '' to NUMERIC.
             if (in_array($op, ['>', '<', '>=', '<='], true)) {
-                $castExpr = $this->tvNumericCastExpression((string)$tvValue->getValue($sub->getGrammar()));
+                $numeric = 'nullif(trim(' . $tvValue->getValue($sub->getGrammar()) . "), '')";
+                $castExpr = $this->tvNumericCastExpression($numeric);
                 $sub->whereRaw($castExpr . ' ' . $op . ' ?', [(float)$value]);
                 return;
             }
