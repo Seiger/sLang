@@ -3,10 +3,14 @@
 use EvolutionCMS\Facades\UrlProcessor;
 use Illuminate\Database\Eloquent;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\Expression;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Seiger\sLang\Facades\sLang;
 use Seiger\sLang\Support\TreeCollection;
 
 /**
@@ -72,8 +76,10 @@ class sLangContent extends Eloquent\Model
     /**
      * Select each resource's TV value under an alias matching the TV name.
      *
-     * The lookup binds the name as a value. The alias must be a single identifier
-     * made of letters, combining marks, numbers, underscores, dollar signs, or hyphens.
+     * Multilingual TVs return the translation for the row's language and fall back to the
+     * resource's base value when that language has none. The lookup binds the name as a value.
+     * The alias must be a single identifier made of letters, combining marks, numbers,
+     * underscores, dollar signs, or hyphens.
      *
      * @param Builder<self> $query The resource query to extend.
      * @param array<int, string> $tvNames The TV names to select.
@@ -90,19 +96,9 @@ class sLangContent extends Eloquent\Model
 
         $baseQuery = $query->getQuery();
         foreach ($tvNames as $tvName) {
-            $definition = $baseQuery->newQuery()
-                ->from('site_tmplvars')
-                ->select('id')
-                ->where('name', '=', $tvName);
-
-            $value = $baseQuery->newQuery()
-                ->from('site_tmplvar_contentvalues')
-                ->select('value')
-                ->whereColumn('contentid', $this->qualifyColumn('resource'))
-                ->where('tmplvarid', '=', $definition)
-                ->limit(1);
-
-            $query->selectSub($value, $tvName);
+            $tvValues = $baseQuery->newQuery();
+            $value = $this->joinTvValue($tvValues, $tvName);
+            $query->selectSub($tvValues->select($value)->limit(1), $tvName);
         }
 
         return $query;
@@ -177,6 +173,9 @@ class sLangContent extends Eloquent\Model
     /**
      * Add a WHERE clause to filter by a Template Variable (TV) value using EXISTS.
      *
+     * Multilingual TVs are compared by the translation for the row's language, or by the
+     * resource's base value when that language has none.
+     *
      * This approach avoids JOIN-driven row multiplication and therefore does not require GROUP BY
      * to de-duplicate results. It is compatible with MySQL 8.0+, MariaDB 10.5+, PostgreSQL 10+,
      * and SQLite 3.25+.
@@ -197,16 +196,12 @@ class sLangContent extends Eloquent\Model
     {
         $op = strtolower(trim($operator));
 
-        $query->whereExists(function ($sub) use ($name, $value, $op) {
-            $sub->select(DB::raw('1'))
-                ->from('site_tmplvar_contentvalues as stvc')
-                ->join('site_tmplvars as stv', 'stv.id', '=', 'stvc.tmplvarid')
-                ->whereColumn('stvc.contentid', 's_lang_content.resource')
-                ->where('stv.name', '=', $name);
+        $query->whereExists(function (QueryBuilder $sub) use ($name, $value, $op) {
+            $tvValue = $this->joinTvValue($sub->select(DB::raw('1')), $name);
 
             // Arrays => IN (operator ignored).
             if (is_array($value)) {
-                $sub->whereIn('stvc.value', $value);
+                $sub->whereIn($tvValue, $value);
                 return;
             }
 
@@ -216,13 +211,13 @@ class sLangContent extends Eloquent\Model
                 if (strpos($likeValue, '%') === false) {
                     $likeValue = '%' . $likeValue . '%';
                 }
-                $sub->where('stvc.value', $op, $likeValue);
+                $sub->where($tvValue, $op, $likeValue);
                 return;
             }
 
             // Numeric comparisons (cast column to numeric across supported DB drivers).
             if (in_array($op, ['>', '<', '>=', '<='], true)) {
-                $castExpr = $this->tvNumericCastExpression('stvc.value');
+                $castExpr = $this->tvNumericCastExpression((string)$tvValue->getValue($sub->getGrammar()));
                 $sub->whereRaw($castExpr . ' ' . $op . ' ?', [(float)$value]);
                 return;
             }
@@ -233,7 +228,7 @@ class sLangContent extends Eloquent\Model
                 $op = '<>';
             }
 
-            $sub->where('stvc.value', $op, $value);
+            $sub->where($tvValue, $op, $value);
         });
 
         return $query;
@@ -538,6 +533,43 @@ class sLangContent extends Eloquent\Model
     }
 
     /**
+     * Join the named TV's values for each row to a TV subquery and return the value it shows.
+     *
+     * Like the frontend document, a translation counts only for TVs configured as multilingual;
+     * an absent translation falls back to the resource's base value.
+     *
+     * @param QueryBuilder $tvValues A subquery correlated with the outer s_lang_content row.
+     * @param string $name The TV name.
+     * @return Expression The SQL expression that yields the TV value.
+     */
+    protected function joinTvValue(QueryBuilder $tvValues, string $name): Expression
+    {
+        $resource = $this->qualifyColumn('resource');
+        $tvValues->from('site_tmplvars as stv')
+            ->leftJoin('site_tmplvar_contentvalues as stvc', function (JoinClause $join) use ($resource) {
+                $join->on('stvc.tmplvarid', '=', 'stv.id')->on('stvc.contentid', '=', $resource);
+            })
+            ->where('stv.name', '=', $name);
+
+        $grammar = $tvValues->getGrammar();
+        $value = $grammar->wrap('stvc.value');
+
+        $translatable = array_values(array_filter(array_map('intval', sLang::langTvs()), static fn (int $id) => $id > 0));
+        if ($translatable) {
+            $lang = $this->qualifyColumn('lang');
+            $tvValues->leftJoin('s_lang_tmplvar_contentvalues as sltc', function (JoinClause $join) use ($resource, $lang, $translatable) {
+                $join->on('sltc.tmplvarid', '=', 'stv.id')
+                    ->on('sltc.contentid', '=', $resource)
+                    ->on('sltc.lang', '=', $lang)
+                    ->whereIn('sltc.tmplvarid', $translatable);
+            });
+            $value = 'coalesce(' . $grammar->wrap('sltc.value') . ', ' . $value . ')';
+        }
+
+        return new Expression($value);
+    }
+
+    /**
      * Build a cross-database numeric cast expression for a TV value column.
      *
      * Note:
@@ -545,19 +577,18 @@ class sLangContent extends Eloquent\Model
      * - PostgreSQL: NUMERIC is appropriate.
      * - SQLite: REAL is the pragmatic choice (SQLite uses dynamic typing / affinity).
      *
-     * @param string $column Fully qualified column name (e.g., "stvc.value").
-     * @return string SQL expression casting the column to a numeric type.
+     * @param string $value Compiled SQL expression for the TV value.
+     * @return string SQL expression casting the value to a numeric type.
      */
-    protected function tvNumericCastExpression(string $column): string
+    protected function tvNumericCastExpression(string $value): string
     {
         $driver = DB::connection()->getDriverName();
-        $prefix = DB::getTablePrefix();
 
         return match ($driver) {
-            'pgsql'  => "CAST($prefix$column AS NUMERIC(10,2))",
-            'sqlite' => "CAST($prefix$column AS REAL)",
-            'mysql', 'mariadb' => "CAST($prefix$column AS DECIMAL(10,2))",
-            default => "CAST($prefix$column AS DECIMAL(10,2))",
+            'pgsql'  => "CAST($value AS NUMERIC(10,2))",
+            'sqlite' => "CAST($value AS REAL)",
+            'mysql', 'mariadb' => "CAST($value AS DECIMAL(10,2))",
+            default => "CAST($value AS DECIMAL(10,2))",
         };
     }
 

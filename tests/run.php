@@ -1007,6 +1007,14 @@ slang_group('regression-entrypoint', function (): void {
         slang_assert(is_file(slang_path('tests/demo-smoke.php')), 'Demo smoke runner must live with tests.');
         slang_assert(!is_file(slang_path('scripts/demo-smoke.php')), 'Demo smoke runner must not live in production scripts.');
     });
+
+    slang_test('localized TV regression covers withTVs and whereTv on a real database', function (): void {
+        $script = slang_read('tests/regression/localized-tv-regression.php');
+
+        foreach (['tvAssertSelect', 'tvAssertWhere', 'tvCleanup', "'s_lang_tvs'", 'SKU-UK'] as $marker) {
+            slang_assert_contains($marker, $script, 'Missing localized TV regression marker: ' . $marker);
+        }
+    });
 });
 
 require slang_path('tests/settings-access.php');
