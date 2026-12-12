@@ -95,9 +95,10 @@ class sLangContent extends Eloquent\Model
         }
 
         $baseQuery = $query->getQuery();
+        $translatable = $this->translatableTvIds();
         foreach ($tvNames as $tvName) {
             $tvValues = $baseQuery->newQuery();
-            $value = $this->joinTvValue($tvValues, $tvName);
+            $value = $this->joinTvValue($tvValues, $tvName, $translatable);
             $query->selectSub($tvValues->select($value)->limit(1), $tvName);
         }
 
@@ -196,8 +197,9 @@ class sLangContent extends Eloquent\Model
     {
         $op = strtolower(trim($operator));
 
-        $query->whereExists(function (QueryBuilder $sub) use ($name, $value, $op) {
-            $tvValue = $this->joinTvValue($sub->select(DB::raw('1')), $name);
+        $translatable = $this->translatableTvIds();
+        $query->whereExists(function (QueryBuilder $sub) use ($name, $value, $op, $translatable) {
+            $tvValue = $this->joinTvValue($sub->select(DB::raw('1')), $name, $translatable);
 
             // Arrays => IN (operator ignored).
             if (is_array($value)) {
@@ -540,9 +542,10 @@ class sLangContent extends Eloquent\Model
      *
      * @param QueryBuilder $tvValues A subquery correlated with the outer s_lang_content row.
      * @param string $name The TV name.
+     * @param array<int, int> $translatable IDs of the TVs configured as multilingual.
      * @return Expression The SQL expression that yields the TV value.
      */
-    protected function joinTvValue(QueryBuilder $tvValues, string $name): Expression
+    protected function joinTvValue(QueryBuilder $tvValues, string $name, array $translatable): Expression
     {
         $resource = $this->qualifyColumn('resource');
         $tvValues->from('site_tmplvars as stv')
@@ -554,7 +557,6 @@ class sLangContent extends Eloquent\Model
         $grammar = $tvValues->getGrammar();
         $value = $grammar->wrap('stvc.value');
 
-        $translatable = array_values(array_filter(array_map('intval', sLang::langTvs()), static fn (int $id) => $id > 0));
         if ($translatable) {
             $lang = $this->qualifyColumn('lang');
             $tvValues->leftJoin('s_lang_tmplvar_contentvalues as sltc', function (JoinClause $join) use ($resource, $lang, $translatable) {
@@ -567,6 +569,16 @@ class sLangContent extends Eloquent\Model
         }
 
         return new Expression($value);
+    }
+
+    /**
+     * IDs of the TVs configured as multilingual in s_lang_tvs.
+     *
+     * @return array<int, int>
+     */
+    protected function translatableTvIds(): array
+    {
+        return array_values(array_filter(array_map('intval', sLang::langTvs()), static fn (int $id) => $id > 0));
     }
 
     /**

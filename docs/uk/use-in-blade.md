@@ -106,8 +106,10 @@ $resource = sLangContent::withTVs(['tv_image'])->active()->first();
 Фільтрація за значенням TV-параметра:
 
 ```php
-$resources = sLangContent::withTVs(['tv_image'])->whereTv('tv_image', '!=', '')->get();
+$resources = sLangContent::withTVs(['tv_image'])->whereTv('tv_image', '', '!=')->get();
 ```
+
+Для TV-параметрів, позначених як мультимовні в налаштуваннях sLang, `withTVs()` і `whereTv()` використовують переклад для мови запиту, заданої через `lang()` або поточну локаль. Якщо для цієї мови немає перекладу, використовується базове значення TV-параметра ресурсу.
 
 > **Deprecated:** `langAndTvs()` працює в наявному коді. Для нових запитів використовуйте `lang()` і `withTVs()`.
 
