@@ -16,8 +16,8 @@ class sLangServiceProvider extends ServiceProvider
     {
         $inManager = defined('IN_MANAGER_MODE') && constant('IN_MANAGER_MODE');
 
-        // core/artisan defines IN_MANAGER_MODE only after providers boot, so the console
-        // check keeps the documented `vendor:publish` and `migrate` install steps working.
+        // Also for console scripts that bootstrap Evo without defining IN_MANAGER_MODE
+        // (core/artisan defines it), so `vendor:publish` and `migrate` still see sLang.
         if ($inManager || $this->app->runningInConsole()) {
             $this->loadMigrationsFrom(dirname(__DIR__) . '/database/migrations');
 

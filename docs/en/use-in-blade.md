@@ -159,8 +159,10 @@ Display in the template:
 The `whereTv()` method allows filtering by TV parameter value:
 
 ```php
-$resources = sLangContent::withTVs(['tv_image'])->whereTv('tv_image', '!=', '')->get();
+$resources = sLangContent::withTVs(['tv_image'])->whereTv('tv_image', '', '!=')->get();
 ```
+
+For TVs marked as multilingual in the sLang settings, `withTVs()` and `whereTv()` use the translation for the query's language, set by `lang()` or the current locale. When that language has no translation, they use the resource's base TV value.
 
 Combine multiple helpers:
 

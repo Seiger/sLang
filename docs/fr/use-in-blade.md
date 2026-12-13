@@ -102,8 +102,10 @@ Affichage dans le template:
 Filtrer par valeur TV:
 
 ```php
-$resources = sLangContent::withTVs(['tv_image'])->whereTv('tv_image', '!=', '')->get();
+$resources = sLangContent::withTVs(['tv_image'])->whereTv('tv_image', '', '!=')->get();
 ```
+
+Pour les TV marquées comme multilingues dans les paramètres de sLang, `withTVs()` et `whereTv()` utilisent la traduction correspondant à la langue de la requête, définie par `lang()` ou par la locale courante. Si aucune traduction n'existe pour cette langue, la valeur TV de base de la ressource est utilisée.
 
 > **Deprecated:** `langAndTvs()` reste disponible pour le code existant. Utilisez `lang()` et `withTVs()` pour les nouvelles requêtes.
 

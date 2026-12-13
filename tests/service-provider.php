@@ -94,8 +94,8 @@ namespace {
     require_once slang_path('src/sLangServiceProvider.php');
 
     slang_group('service-provider', function (): void {
-        slang_test('artisan registers migrations and publishable files before IN_MANAGER_MODE is defined', function (): void {
-            slang_assert(!defined('IN_MANAGER_MODE'), 'This test needs IN_MANAGER_MODE to stay undefined, as during core/artisan boot.');
+        slang_test('console scripts without IN_MANAGER_MODE register migrations and publishable files', function (): void {
+            slang_assert(!defined('IN_MANAGER_MODE'), 'This test needs IN_MANAGER_MODE to stay undefined, as in a console script that does not define it.');
 
             $provider = new \Seiger\sLang\sLangServiceProvider(new SlangProviderAppStub(true));
             $provider->boot();
