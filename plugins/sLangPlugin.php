@@ -153,8 +153,14 @@ Event::listen('evolution.OnPageNotFound', function() {
 
 /**
  * Set the frontend locale from the request path or an explicit locale.
+ * Livewire saves the application locale for later updates, so leave the
+ * manager locale selected by Evolution intact.
  */
 Event::listen('evolution.OnLoadSettings', function($params) {
+    if (!evo()->isFrontend()) {
+        return;
+    }
+
     $resolvedLocale = null;
     $defaultLocale = sLang::langDefault();
 
