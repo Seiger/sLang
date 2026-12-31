@@ -86,6 +86,7 @@ function slang_with_routing_fixture(Closure $test, bool $showDefault = false): v
     slang_docformsave_boot();
     $globals = [$_SERVER, $_REQUEST, $_GET];
     $evo = evo();
+    $frontend = $evo->frontend;
     $manager = $evo->managerId;
     $config = $evo->config;
     $locale = $evo->locale;
@@ -102,6 +103,7 @@ function slang_with_routing_fixture(Closure $test, bool $showDefault = false): v
         [$_SERVER, $_REQUEST, $_GET] = $globals;
         SlangDocFormSaveLangStub::$routing = null;
         SlangDocFormSaveStub::$langConfig = ['uk', 'en'];
+        $evo->frontend = $frontend;
         $evo->managerId = $manager;
         $evo->config = $config;
         $evo->locale = $locale;
@@ -197,6 +199,30 @@ slang_group('uri-routing', function (): void {
             slang_assert($evo->locale === 'en', 'The literal segment must use the configured locale mapping.');
             slang_assert($_SERVER['REQUEST_URI'] === '/guide/english.eu?next=/english.eu/page#notes', 'Only the leading segment may be removed.');
             slang_assert($routing->resolvedUris === [$uri], 'The localized alias resolver must keep receiving the original URI.');
+        });
+    });
+
+    slang_test('manager pages and Livewire updates keep the application locale selected by Evolution', function (): void {
+        slang_with_routing_fixture(function ($routing, $evo): void {
+            $evo->frontend = false;
+            $evo->managerId = 12;
+            $evo->setLocale('en');
+
+            foreach (['/admin/index.php', '/admin/evo-ui?action=update'] as $uri) {
+                $_SERVER['REQUEST_URI'] = $uri;
+                SlangDocFormSaveStub::fire('evolution.OnLoadSettings', []);
+                slang_assert($evo->locale === 'en', "The site default replaced the manager locale on {$uri}.");
+            }
+        });
+    });
+
+    slang_test('a signed-in manager still sees the frontend language selected by the URL', function (): void {
+        slang_with_routing_fixture(function ($routing, $evo): void {
+            $evo->managerId = 12;
+            $evo->setLocale('fr');
+            $_SERVER['REQUEST_URI'] = '/english-eu/guide';
+            SlangDocFormSaveStub::fire('evolution.OnLoadSettings', []);
+            slang_assert($evo->locale === 'en', 'A manager session must not disable localized frontend routes.');
         });
     });
 
